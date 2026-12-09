@@ -88,7 +88,12 @@ module OmniAuth
       # Pushes the authorization request to the server (PAR, which atproto requires),
       # so the browser only carries a reference to it
       def pushed_authorization_url(authorization_info)
-        params = {response_type: 'code', client_id: options.client_id, redirect_uri: callback_url}.merge(authorize_params)
+        params = {
+          response_type: 'code',
+          client_id: options.client_id,
+          redirect_uri: callback_url
+        }.merge(authorize_params)
+
         response = login_step(:pushed_authorization_failed) do
           AtProto::DpopHandler.new(options.private_key).make_request(
             authorization_info['pushed_authorization_request_endpoint'],
@@ -105,7 +110,14 @@ module OmniAuth
       # Authenticates this client with a JWT signed by its key (private_key_jwt)
       def client_assertion_params
         now = Time.now.to_i
-        payload = {iss: options.client_id, sub: options.client_id, aud: options.client_options.site, jti: SecureRandom.uuid, iat: now, exp: now + 300}
+        payload = {
+          iss: options.client_id,
+          sub: options.client_id,
+          aud: options.client_options.site,
+          jti: SecureRandom.uuid,
+          iat: now,
+          exp: now + 300
+        }
         {
           client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
           client_assertion: JWT.encode(payload, options.private_key, 'ES256', {typ: 'jwt', kid: options.client_jwk[:kid]})
