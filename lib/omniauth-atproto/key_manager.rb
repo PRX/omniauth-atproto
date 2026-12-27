@@ -36,7 +36,10 @@ module OmniAuth
 
         def rotate_keys
           # Backup current keys if they exist
-          FileUtils.mv(KEY_PATH, 'config/old_atproto_private_key.pem') if File.exist?(KEY_PATH)
+          if File.exist?(KEY_PATH)
+            FileUtils.mv(KEY_PATH, 'config/old_atproto_private_key.pem')
+            File.chmod(0o600, 'config/old_atproto_private_key.pem')
+          end
           FileUtils.mv(JWK_PATH, 'config/old_atproto_jwk.json') if File.exist?(JWK_PATH)
           @current_private_key = @current_jwk = nil
           load_or_generate_keys
@@ -50,7 +53,9 @@ module OmniAuth
             jwk = JSON.parse(File.read(JWK_PATH), symbolize_names: true)
           else
             private_key, jwk = generate_key_pair
+            FileUtils.mkdir_p(File.dirname(KEY_PATH))
             File.write(KEY_PATH, private_key.to_pem)
+            File.chmod(0o600, KEY_PATH)
             File.write(JWK_PATH, JSON.pretty_generate(jwk))
           end
           [private_key, jwk]

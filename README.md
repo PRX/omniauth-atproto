@@ -26,7 +26,9 @@ and load it, from an environment variable or secret store, say:
 private_key, client_jwk = OmniAuth::Atproto::KeyManager.load_key_pair(ENV.fetch("ATPROTO_PRIVATE_KEY"))
 ```
 
-`KeyManager.current_private_key` and `KeyManager.current_jwk` instead keep the key in `config/atproto_private_key.pem` and `config/atproto_jwk.json`, generating them if needed, and `KeyManager.rotate_keys` replaces them.
+`KeyManager.current_private_key` and `KeyManager.current_jwk` instead keep the key in `config/atproto_private_key.pem` and `config/atproto_jwk.json`, generating them if needed, and `KeyManager.rotate_keys` replaces them. The private key file is written readable only by its owner.
+
+Rotating the key is a deploy: the running process memoizes the key, so restart it after running the task. Authorization servers bind active sessions to the key that started them, so removing the old key from the metadata's `jwks` revokes those sessions; publish both keys during the rotation window if that matters.
 
 ### Provider
 
@@ -78,7 +80,7 @@ The handle is required: the strategy uses it to find the authorization server, a
 - `uid`: the account's DID, which unlike the handle doesn't change
 - `info.did`: the DID
 - `info.nickname`: the handle, when it resolves back to the DID
-- `info.pds_host`: the PDS that hosts the account, and its API
+- `info.pds_host`: the PDS that hosts the account, resolved during sign in, and its API
 - `info.issuer`: the authorization server
 - `info.scope`: the granted scope
 - `credentials.token`, `credentials.refresh_token`, `credentials.expires_at`
@@ -91,11 +93,12 @@ A failed login goes to OmniAuth's failure endpoint with one of these messages:
 - `missing_handle`: no handle was given
 - `unknown_handle`: the handle, its DID document or its PDS couldn't be resolved
 - `invalid_auth_server`: the PDS didn't name a usable authorization server
-- `invalid_metadata`: the authorization server's metadata couldn't be fetched, has the wrong issuer, or has no PAR endpoint
+- `invalid_metadata`: the authorization server's metadata couldn't be fetched, has the wrong issuer, or lacks valid https endpoints
 - `pushed_authorization_failed`: the authorization server rejected the pushed request
-- `missing_authorization_info`: a callback came with no sign in in progress
+- `missing_authorization_info`: a callback came with no sign in in progress, or its DPoP key is gone
 - `issuer_mismatch`: the callback's `iss` isn't the authorization server the request went to
 - `invalid_credentials`: the token request failed
+- `invalid_token_type`: the token isn't DPoP bound
 - `invalid_scope`: the token doesn't grant `atproto`
 - `did_mismatch`: the token is for a different account than the handle's
 

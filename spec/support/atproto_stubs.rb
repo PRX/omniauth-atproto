@@ -3,6 +3,8 @@
 module AtprotoStubs
   HANDLE = 'alice.example.com'.freeze
   DID = 'did:plc:aliceaaaaaaaaaaaaaaaaaaa'.freeze
+  BOB_HANDLE = 'bob.example.com'.freeze
+  BOB_DID = 'did:plc:bobaaaaaaaaaaaaaaaaaaaaa'.freeze
   PDS = 'https://pds.example.com'.freeze
   ISSUER = 'https://auth.example.com'.freeze
   CLIENT_ID = 'https://app.example.com/oauth/client-metadata.json'.freeze
@@ -32,14 +34,14 @@ module AtprotoStubs
                 headers: {'Content-Type' => 'application/json'})
   end
 
-  def stub_authorization_server(issuer: ISSUER, metadata_issuer: issuer)
+  def stub_authorization_server(issuer: ISSUER, metadata_issuer: issuer, overrides: {})
     metadata = {
       issuer: metadata_issuer,
       authorization_endpoint: "#{issuer}/oauth/authorize",
       token_endpoint: "#{issuer}/oauth/token",
       pushed_authorization_request_endpoint: "#{issuer}/oauth/par",
       require_pushed_authorization_requests: true
-    }
+    }.merge(overrides)
     stub_request(:get, "#{issuer}/.well-known/oauth-authorization-server").
       to_return(body: metadata.to_json, headers: {'Content-Type' => 'application/json'})
   end
@@ -68,9 +70,9 @@ module AtprotoStubs
 
   attr_reader :pushed_params
 
-  def stub_token(issuer: ISSUER, sub: DID, scope: 'atproto')
+  def stub_token(issuer: ISSUER, sub: DID, scope: 'atproto', token_type: 'DPoP')
     stub_request(:post, "#{issuer}/oauth/token").to_return(
-      body: {access_token: 'access', refresh_token: 'refresh', token_type: 'DPoP',
+      body: {access_token: 'access', refresh_token: 'refresh', token_type: token_type,
               expires_in: 3600, scope: scope, sub: sub}.to_json,
       headers: {'Content-Type' => 'application/json'}
     )
