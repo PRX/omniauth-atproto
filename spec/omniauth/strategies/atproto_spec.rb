@@ -305,6 +305,17 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(dpop_jwks('token').first['x']).not_to eq(client_key_pair.last[:x])
     end
 
+    it 'reuses the nonce from the push for the token request' do
+      stub_par(nonce: 'server-nonce')
+      stub_token
+
+      sign_in
+
+      expect(a_request(:post, "#{AtprotoStubs::ISSUER}/oauth/token").with do |req|
+        JWT.decode(req.headers['Dpop'], nil, false).first['nonce'] == 'server-nonce'
+      end).to have_been_made
+    end
+
     it 'uses the same DPoP key for the push and the token request, and returns it' do
       stub_token
 

@@ -57,13 +57,15 @@ module AtprotoStubs
   REQUEST_URI = 'urn:ietf:params:oauth:request_uri:abc'.freeze
 
   # Records the pushed parameters; with a nonce, first asks for it as servers do
-  def stub_par(issuer: ISSUER, nonce: nil)
+  def stub_par(issuer: ISSUER, nonce: nil, response_nonce: nonce)
     stub_request(:post, "#{issuer}/oauth/par").to_return do |request|
       if nonce && !JWT.decode(request.headers['Dpop'], nil, false).first['nonce']
         {status: 400, body: {error: 'use_dpop_nonce'}.to_json, headers: {'Content-Type' => 'application/json', 'DPoP-Nonce' => nonce}}
       else
         @pushed_params = URI.decode_www_form(request.body).to_h
-        {status: 201, body: {request_uri: REQUEST_URI, expires_in: 60}.to_json, headers: {'Content-Type' => 'application/json'}}
+        headers = {'Content-Type' => 'application/json'}
+        headers['DPoP-Nonce'] = response_nonce if response_nonce
+        {status: 201, body: {request_uri: REQUEST_URI, expires_in: 60}.to_json, headers: headers}
       end
     end
   end

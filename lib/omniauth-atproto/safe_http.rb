@@ -28,18 +28,26 @@ module OmniAuth
 
     # Sends DPoP requests with SafeHttp, retrying once with the server's nonce
     class DpopHandler < AtProto::DpopHandler
+      # The last nonce the server sent, so the token request can reuse the push's
+      def nonce
+        @current_nonce
+      end
+
+      def nonce=(value)
+        @current_nonce = value
+      end
+
       def make_request(uri, method, headers: {}, body: nil)
         body = body.to_json if body.is_a?(Hash)
         2.times do
           dpop = generate_token(method.to_s.upcase, uri.to_s)
           request_headers = {'Content-Type' => 'application/json', 'Accept' => 'application/json'}.merge(headers, 'DPoP' => dpop)
           response = SafeHttp.request(method, uri, headers: request_headers, body: body)
+          update_nonce(response)
           result = parse(response)
           return result if response.is_a?(Net::HTTPSuccess)
           # Keep only the OAuth error, since messages can end up in the flash
           raise AtProto::APIError.new("Request failed: #{response.code} #{result.values_at('error', 'error_description').compact.join(' - ')}") unless result['error'] == 'use_dpop_nonce'
-
-          update_nonce(response)
         end
         raise AtProto::APIError.new('Request failed: server kept asking for a DPoP nonce')
       end
