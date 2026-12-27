@@ -62,6 +62,8 @@ OmniAuth::Atproto::MetadataGenerator.generate(
 
 The scope and redirect URI have to match the provider's. The URL has to be public https, so in development use a tunnel like ngrok.
 
+The generator raises `ArgumentError` if the client ID or redirect URI isn't https (and the client ID has a port), if the scope lacks `atproto`, if `client_jwk` is missing or private, or if `client_uri` is on a different hostname.
+
 ### Sign in form
 
 Post the user's handle to the request phase, as a form field or in the query string. A leading `@` is fine. OmniAuth 2 only accepts POST here, so in Rails add [omniauth-rails_csrf_protection](https://github.com/cookpad/omniauth-rails_csrf_protection).
@@ -104,7 +106,13 @@ A failed login goes to OmniAuth's failure endpoint with one of these messages:
 
 ### Security
 
-Discovery, PAR and token requests follow URLs that come from user input, so they only go to public addresses over https, with short timeouts. Each sign in gets its own DPoP key. The callback has to come from the authorization server the request went to, and the token has to be for the DID the handle resolved to.
+Discovery, PAR and token requests follow URLs that come from user input, so they only go to public addresses over https, with short timeouts. Each sign in gets its own DPoP key, and the nonce the server returns for the pushed request is reused for the token request. The callback has to come from the authorization server the request went to, and the token has to be for the DID the handle resolved to.
+
+### Limitations
+
+- The sign in starts with a handle or DID; starting from a PDS or entryway hostname isn't supported.
+- This is a confidential client only (`private_key_jwt`). Public clients (`token_endpoint_auth_method: none`) aren't supported.
+- Discovery and token requests only go to public https URLs, so the spec's `http://localhost` development client isn't supported. Use a tunnel in development.
 
 ## Development
 

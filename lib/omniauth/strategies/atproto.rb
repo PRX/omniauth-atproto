@@ -55,8 +55,9 @@ module OmniAuth
         options.authorize_params[:login_hint] = handle
         # Generates the state and PKCE verifier, and stores them in the session
         params = authorize_params
+        redirect_url = pushed_authorization_url(authorization_info, params)
         store_authorization_info(params[:state], authorization_info)
-        redirect pushed_authorization_url(authorization_info, params)
+        redirect redirect_url
       rescue LoginError => e
         fail!(e.key, e)
       end
@@ -78,6 +79,7 @@ module OmniAuth
 
         @expected_did = authorization_info['did']
         @pds_endpoint = authorization_info['pds']
+        @dpop_nonce = authorization_info['dpop_nonce']
         @dpop_key = dpop_key_from(authorization_info)
         forget_authorization_info(state)
         use_authorization_server(authorization_info)
@@ -101,8 +103,10 @@ module OmniAuth
           redirect_uri: callback_url,
           client_id: options.client_id
         }.merge(token_params).merge(client_assertion_params)
+        handler = OmniAuth::Atproto::DpopHandler.new(@dpop_key)
+        handler.nonce = @dpop_nonce if @dpop_nonce
         response = login_step(:invalid_credentials) do
-          OmniAuth::Atproto::DpopHandler.new(@dpop_key).make_request(
+          handler.make_request(
             options.client_options.token_url,
             :post,
             headers: {'Content-Type' => 'application/x-www-form-urlencoded'},
@@ -126,8 +130,9 @@ module OmniAuth
           redirect_uri: callback_url
         }.merge(params)
 
+        handler = OmniAuth::Atproto::DpopHandler.new(@dpop_key)
         response = login_step(:pushed_authorization_failed) do
-          OmniAuth::Atproto::DpopHandler.new(@dpop_key).make_request(
+          handler.make_request(
             authorization_info['pushed_authorization_request_endpoint'],
             :post,
             headers: {'Content-Type' => 'application/x-www-form-urlencoded'},
@@ -135,6 +140,8 @@ module OmniAuth
           )
         end
         request_uri = response['request_uri'] or raise LoginError.new(:pushed_authorization_failed, 'No request_uri in response')
+        # The token request can reuse this nonce instead of asking for another
+        authorization_info['dpop_nonce'] = handler.nonce if handler.nonce
 
         authorization_url = URI.parse(options.client_options.authorize_url)
         authorization_url.query = URI.encode_www_form(client_id: options.client_id, request_uri: request_uri)
