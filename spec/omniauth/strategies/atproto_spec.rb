@@ -117,6 +117,32 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(failure_message).to eq('invalid_metadata')
     end
 
+    it 'fails cleanly when an endpoint is not https' do
+      stub_authorization_server(overrides: {authorization_endpoint: 'http://auth.example.com/oauth/authorize'})
+
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+
+      expect(failure_message).to eq('invalid_metadata')
+    end
+
+    it 'fails cleanly when an endpoint is missing' do
+      stub_authorization_server(overrides: {token_endpoint: nil})
+
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+
+      expect(failure_message).to eq('invalid_metadata')
+    end
+
+    it 'fails cleanly when the issuer is not an origin' do
+      path_issuer = "#{AtprotoStubs::ISSUER}/path"
+      stub_protected_resource(issuer: path_issuer)
+      stub_authorization_server(issuer: path_issuer)
+
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+
+      expect(failure_message).to eq('invalid_metadata')
+    end
+
     it 'refuses to fetch discovery documents from a private address' do
       stub_did_document(pds: 'https://169.254.169.254')
 
@@ -164,9 +190,10 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(auth.dig('info', 'nickname')).to eq(AtprotoStubs::HANDLE)
       expect(auth['info']).to include('pds_host' => AtprotoStubs::PDS, 'issuer' => AtprotoStubs::ISSUER, 'scope' => 'atproto')
       expect(a_request(:post, "#{AtprotoStubs::ISSUER}/oauth/token").with do |req|
-        body = JSON.parse(req.body)
+        body = URI.decode_www_form(req.body).to_h
         body['grant_type'] == 'authorization_code' && body['code'] == 'auth-code' &&
-          body['code_verifier'] && body['client_assertion'] && req.headers['Dpop']
+          body['code_verifier'] && body['client_assertion'] && req.headers['Dpop'] &&
+          req.headers['Content-Type'].to_s.start_with?('application/x-www-form-urlencoded')
       end).to have_been_made
     end
 
@@ -181,6 +208,18 @@ RSpec.describe OmniAuth::Strategies::Atproto do
 
       expect(last_response.status).to eq(200)
       expect(JSON.parse(last_response.body).dig('info', 'nickname')).to be_nil
+    end
+
+    it 'returns the PDS resolved during discovery, not one changed later' do
+      stub_token
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+      state = pushed_params['state']
+      # By the callback, the DID document points at another PDS
+      stub_did_document(pds: 'https://other.example.com')
+
+      get '/auth/atproto/callback', code: 'auth-code', state: state, iss: AtprotoStubs::ISSUER
+
+      expect(JSON.parse(last_response.body).dig('info', 'pds_host')).to eq(AtprotoStubs::PDS)
     end
 
     it 'sets the uid to the DID' do
@@ -208,6 +247,14 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(failure_message).to eq('invalid_scope')
     end
 
+    it 'rejects a token that is not DPoP bound' do
+      stub_token(token_type: 'Bearer')
+
+      sign_in
+
+      expect(failure_message).to eq('invalid_token_type')
+    end
+
     it 'rejects a token whose sub is not the DID the handle resolved to' do
       stub_token(sub: 'did:plc:malloryaaaaaaaaaaaaaaaaa')
 
@@ -231,6 +278,15 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       sign_in(iss: nil)
 
       expect(failure_message).to eq('issuer_mismatch')
+    end
+
+    it 'passes an authorization error through without requiring iss' do
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+      state = pushed_params['state']
+
+      get '/auth/atproto/callback', error: 'access_denied', state: state
+
+      expect(failure_message).to eq('access_denied')
     end
 
     def dpop_jwks(path)
@@ -267,6 +323,20 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       sign_in
 
       expect(dpop_jwks('token').uniq.size).to eq(2)
+    end
+
+    it 'keeps parallel sign ins apart' do
+      stub_token
+      post '/auth/atproto', handle: AtprotoStubs::HANDLE
+      alice_state = pushed_params['state']
+
+      stub_discovery(handle: AtprotoStubs::BOB_HANDLE, did: AtprotoStubs::BOB_DID)
+      post '/auth/atproto', handle: AtprotoStubs::BOB_HANDLE
+
+      get '/auth/atproto/callback', code: 'auth-code', state: alice_state, iss: AtprotoStubs::ISSUER
+
+      expect(last_response.status).to eq(200)
+      expect(JSON.parse(last_response.body)['uid']).to eq(AtprotoStubs::DID)
     end
   end
 end

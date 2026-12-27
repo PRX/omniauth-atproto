@@ -20,6 +20,26 @@ RSpec.describe OmniAuth::Atproto::KeyManager do
     expect(jwk[:x]).to eq(JWT::JWK.new(key).export[:x])
   end
 
+  it 'writes the private key readable only by its owner' do
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        described_class.send(:load_or_generate_keys)
+
+        expect(File.stat('config/atproto_private_key.pem').mode & 0o777).to eq(0o600)
+      end
+    end
+  end
+
+  it 'creates the config directory when it is missing' do
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        expect { described_class.send(:load_or_generate_keys) }.not_to raise_error
+
+        expect(File).to exist('config/atproto_private_key.pem')
+      end
+    end
+  end
+
   it 'backs up the old key files when rotating' do
     Dir.mktmpdir do |dir|
       Dir.chdir(dir) do
@@ -30,6 +50,7 @@ RSpec.describe OmniAuth::Atproto::KeyManager do
         described_class.rotate_keys
 
         expect(File.read('config/old_atproto_private_key.pem')).to eq(old_pem)
+        expect(File.stat('config/old_atproto_private_key.pem').mode & 0o777).to eq(0o600)
         expect(File.read('config/atproto_private_key.pem')).not_to eq(old_pem)
       end
     end
