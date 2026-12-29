@@ -72,11 +72,13 @@ module AtprotoStubs
 
   attr_reader :pushed_params
 
-  def stub_token(issuer: ISSUER, sub: DID, scope: 'atproto', token_type: 'DPoP')
+  def stub_token(issuer: ISSUER, sub: DID, **overrides)
+    body = {
+      access_token: 'access', refresh_token: 'refresh', token_type: 'DPoP',
+      expires_in: 3600, scope: 'atproto', sub: sub
+    }.merge(overrides)
     stub_request(:post, "#{issuer}/oauth/token").to_return(
-      body: {access_token: 'access', refresh_token: 'refresh', token_type: token_type,
-              expires_in: 3600, scope: scope, sub: sub}.to_json,
-      headers: {'Content-Type' => 'application/json'}
+      body: body.to_json, headers: {'Content-Type' => 'application/json'}
     )
   end
 end
