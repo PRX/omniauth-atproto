@@ -1,6 +1,8 @@
 require 'spec_helper'
 
 RSpec.describe OmniAuth::Strategies::Atproto do
+  multiple_sign_ins = Gem.loaded_specs.fetch('omniauth-oauth2').version >= Gem::Version.new('1.10')
+
   let(:app) do
     key, jwk = client_key_pair
     client_id = AtprotoStubs::CLIENT_ID
@@ -255,6 +257,17 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(failure_message).to eq('invalid_token_type')
     end
 
+    it 'fails cleanly when the token is already expired' do
+      stub_token(expires_in: -1)
+
+      sign_in
+
+      expect(failure_message).to eq('token_expired')
+      expect(a_request(:post, "#{AtprotoStubs::ISSUER}/oauth/token").with do |req|
+        URI.decode_www_form(req.body).to_h['grant_type'] == 'refresh_token'
+      end).not_to have_been_made
+    end
+
     it 'rejects a token whose sub is not the DID the handle resolved to' do
       stub_token(sub: 'did:plc:malloryaaaaaaaaaaaaaaaaa')
 
@@ -336,7 +349,7 @@ RSpec.describe OmniAuth::Strategies::Atproto do
       expect(dpop_jwks('token').uniq.size).to eq(2)
     end
 
-    it 'keeps parallel sign ins apart' do
+    it 'keeps parallel sign ins apart', skip: !multiple_sign_ins do
       stub_token
       post '/auth/atproto', handle: AtprotoStubs::HANDLE
       alice_state = pushed_params['state']

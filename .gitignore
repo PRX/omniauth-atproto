@@ -4,6 +4,7 @@
 .rvmrc
 .yardoc/*
 Gemfile.lock
+gemfiles/*.gemfile.lock
 coverage/*
 doc/*
 log/*

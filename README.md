@@ -102,6 +102,7 @@ A failed login goes to OmniAuth's failure endpoint with one of these messages:
 - `invalid_credentials`: the token request failed
 - `invalid_token_type`: the token isn't DPoP bound
 - `invalid_scope`: the token doesn't grant `atproto`
+- `token_expired`: the token was already expired when it arrived
 - `did_mismatch`: the token is for a different account than the handle's
 
 ### Security
@@ -113,6 +114,7 @@ Discovery, PAR and token requests follow URLs that come from user input, so they
 - The sign in starts with a handle or DID; starting from a PDS or entryway hostname isn't supported.
 - This is a confidential client only (`private_key_jwt`). Public clients (`token_endpoint_auth_method: none`) aren't supported.
 - Discovery and token requests only go to public https URLs, so the spec's `http://localhost` development client isn't supported. Use a tunnel in development.
+- On `omniauth-oauth2` before 1.10, only one sign in can be in progress per session, because the dependency stores one state and one PKCE verifier. 1.10 supports several.
 
 ## Development
 
